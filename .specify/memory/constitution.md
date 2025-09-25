@@ -1,50 +1,45 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+<!-- 
+Sync Impact Report:
+- Version change: N/A (initial version) → 1.0.0
+- Modified principles: N/A
+- Added sections: 代码质量标准, 测试标准, 用户体验一致性, 性能要求, 安全性和可靠性
+- Removed sections: N/A
+- Templates requiring updates: 
+  - ✅ .specify/templates/plan-template.md (already aligned)
+  - ⚠ .specify/templates/spec-template.md (requires review for alignment)
+  - ⚠ .specify/templates/tasks-template.md (requires review for alignment)
+  - ⚠ .specify/commands/*.toml (require review for alignment)
+- Follow-up TODOs: None
+-->
+# aria2-overseer 章程
 
-## Core Principles
+## 核心原则
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### 代码质量标准
+所有代码必须满足高质量标准：遵循既定的代码风格，确保适当的文档，保持清晰的架构，实现适当的错误处理，并在合并前经过同行评审。
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+### 测试标准
+全面的测试覆盖是强制要求：为所有功能编写单元测试，为工作流编写集成测试，为关键路径编写端到端测试，为关键操作编写性能测试。所有测试必须在合并前通过。
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### 用户体验一致性
+在所有界面中保持一致的用户体验：统一的设计模式，标准化的命令行选项，可预测的行为，以及遵循既定约定的可访问界面。
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+### 性能要求
+所有功能必须满足定义的性能基准：响应迅速的CLI交互，高效的资源使用，最小的启动时间，以及优化的数据处理操作。
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### 安全性和可靠性
+确保安全可靠的运行：输入验证，安全的数据处理，需要时进行适当的身份验证，以及对常见故障模式的弹性。
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+## 技术约束
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+所有代码必须与现有技术栈兼容，遵循既定的架构模式，并在适用时保持向后兼容性。
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+## 开发工作流程
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+开发遵循测试驱动的方式，具有持续集成、代码审查和自动化质量检查。所有更改必须包含适当的测试和文档。
 
-## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
+## 治理
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+本章程管理所有开发实践。更改需要团队批准和适当的迁移计划。所有PR必须验证是否符合这些原则。
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**版本**: 1.0.0 | **批准日期**: 2025-09-25 | **最后修订**: 2025-09-25

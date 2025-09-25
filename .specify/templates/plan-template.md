@@ -47,7 +47,15 @@
 ## Constitution Check
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-[Gates determined based on constitution file]
+**Code Quality Standards**: All code must meet high quality standards: follow established style guides, ensure proper documentation, maintain clean architecture, implement proper error handling, and undergo peer review before merging.
+
+**Testing Standards**: Comprehensive test coverage is mandatory: unit tests for all functions, integration tests for workflows, end-to-end tests for critical paths, and performance tests for key operations. All tests must pass before merging.
+
+**User Experience Consistency**: Maintain consistent user experience across all interfaces: unified design patterns, standardized command-line options, predictable behavior, and accessible interfaces that follow established conventions.
+
+**Performance Requirements**: All features must meet defined performance benchmarks: responsive CLI interactions, efficient resource usage, minimal startup times, and optimized data processing operations.
+
+**Security and Reliability**: Ensure secure and reliable operation: input validation, secure data handling, proper authentication when required, and resilience to common failure modes.
 
 ## Project Structure
 
