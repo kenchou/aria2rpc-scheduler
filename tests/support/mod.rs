@@ -154,10 +154,10 @@ fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
 
 /// 运行真实 CLI 二进制。
 pub fn run_cli(args: &[&str]) -> std::process::Output {
-    std::process::Command::new(env!("CARGO_BIN_EXE_aria2-overseer"))
+    std::process::Command::new(env!("CARGO_BIN_EXE_aria2rpc-cli"))
         .args(args)
         .output()
-        .expect("run aria2-overseer")
+        .expect("run aria2rpc-cli")
 }
 
 /// 生成一个 aria2 `tellStatus` 风格的 JSON 对象。

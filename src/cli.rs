@@ -86,8 +86,6 @@ pub enum Commands {
     Top,
     /// Show config
     Config,
-    /// Run the scheduler daemon (not implemented yet)
-    Daemon,
 }
 
 #[derive(Args)]
@@ -221,7 +219,6 @@ pub async fn run(cli: Cli) -> Result<(), String> {
             handle_config(raw_host.as_deref(), raw_port, raw_token.as_deref(), &config);
             Ok(())
         }
-        Commands::Daemon => Err("daemon subcommand is not implemented yet".to_string()),
     }
 }
 

@@ -7,3 +7,5 @@
 
 # meow-memory data (do not commit)
 /.dsh-meow/
+
+aria2rpc.json

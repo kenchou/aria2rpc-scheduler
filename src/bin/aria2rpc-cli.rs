@@ -1,4 +1,4 @@
-//! Aria2 RPC 客户端入口。
+//! `aria2rpc-cli` 入口：aria2 JSON-RPC 客户端。
 
 use aria2_overseer::cli::{run, Cli};
 use clap::Parser;
