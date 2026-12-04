@@ -5,7 +5,14 @@ use support::{run_cli, sample_task, MockServer};
 
 fn run(port: u16, args: &[&str]) -> std::process::Output {
     let port = port.to_string();
-    let mut all = vec!["--host", "http://127.0.0.1", "--port", port.as_str()];
+    let mut all = vec![
+        "--host",
+        "http://127.0.0.1",
+        "--port",
+        port.as_str(),
+        "--token",
+        "",
+    ];
     all.extend_from_slice(args);
     run_cli(&all)
 }

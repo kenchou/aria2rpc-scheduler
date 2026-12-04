@@ -82,7 +82,7 @@ pub enum Commands {
     SaveSession,
     /// Shut down aria2
     Shutdown,
-    /// Top interface (not available in this port)
+    /// Top interface
     Top,
     /// Show config
     Config,
@@ -205,16 +205,7 @@ pub async fn run(cli: Cli) -> Result<(), String> {
             println!("{result}");
             Ok(())
         }
-        Commands::Top => {
-            eprintln!(
-                "{}",
-                style(
-                    "The top-interface dependencies are not installed. Try running `pip install aria2p[tui]` to install them.",
-                    Color::Red
-                )
-            );
-            Err(String::new())
-        }
+        Commands::Top => crate::tui::run(&config).await,
         Commands::Config => {
             handle_config(raw_host.as_deref(), raw_port, raw_token.as_deref(), &config);
             Ok(())

@@ -10,6 +10,7 @@ pub mod format;
 pub mod rpc_client;
 pub mod task_manager;
 pub mod torrent;
+pub mod tui;
 
 pub use config::Aria2Config;
 pub use task_manager::{DownloadTask, TaskManager};
