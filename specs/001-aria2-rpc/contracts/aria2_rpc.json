@@ -1,0 +1,255 @@
+{
+  "title": "Aria2 RPC接口合同",
+  "description": "与Aria2 RPC服务交互的合同",
+  "version": "1.0.0",
+  "endpoints": [
+    {
+      "name": "addUri",
+      "method": "aria2.addUri",
+      "description": "添加下载任务到Aria2，新任务默认添加到队列前端",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "aria2.addUri",
+        "id": "unique_request_id",
+        "params": [
+          "token:<secret>",
+          ["http://example.com/file.zip"]
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "id": "unique_request_id",
+          "jsonrpc": "2.0",
+          "result": {
+            "type": "string",
+            "description": "新创建任务的GID"
+          }
+        }
+      },
+      "errors": [
+        {
+          "code": -1,
+          "message": "添加URI失败"
+        }
+      ]
+    },
+    {
+      "name": "tellActive",
+      "method": "aria2.tellActive",
+      "description": "获取当前活跃的下载任务列表",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "aria2.tellActive",
+        "id": "unique_request_id",
+        "params": [
+          "token:<secret>"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "id": "unique_request_id",
+          "jsonrpc": "2.0",
+          "result": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "gid": {
+                  "type": "string",
+                  "description": "任务全局ID"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["active", "waiting", "paused", "error", "complete", "removed"]
+                },
+                "totalLength": {
+                  "type": "string",
+                  "description": "总大小（字节，字符串格式）"
+                },
+                "completedLength": {
+                  "type": "string",
+                  "description": "已完成大小（字节，字符串格式）"
+                },
+                "downloadSpeed": {
+                  "type": "string",
+                  "description": "下载速度（字节/秒，字符串格式）"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tellWaiting",
+      "method": "aria2.tellWaiting",
+      "description": "获取等待中的下载任务列表",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "aria2.tellWaiting",
+        "id": "unique_request_id",
+        "params": [
+          "token:<secret>",
+          0,
+          100
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "id": "unique_request_id",
+          "jsonrpc": "2.0",
+          "result": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "gid": {
+                  "type": "string",
+                  "description": "任务全局ID"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["active", "waiting", "paused", "error", "complete", "removed"]
+                },
+                "totalLength": {
+                  "type": "string",
+                  "description": "总大小（字节，字符串格式）"
+                },
+                "completedLength": {
+                  "type": "string",
+                  "description": "已完成大小（字节，字符串格式）"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "tellStopped",
+      "method": "aria2.tellStopped",
+      "description": "获取已停止的下载任务列表",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "aria2.tellStopped",
+        "id": "unique_request_id",
+        "params": [
+          "token:<secret>",
+          0,
+          100
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "id": "unique_request_id",
+          "jsonrpc": "2.0",
+          "result": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "gid": {
+                  "type": "string",
+                  "description": "任务全局ID"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": ["active", "waiting", "paused", "error", "complete", "removed"]
+                },
+                "totalLength": {
+                  "type": "string",
+                  "description": "总大小（字节，字符串格式）"
+                },
+                "completedLength": {
+                  "type": "string",
+                  "description": "已完成大小（字节，字符串格式）"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "pause",
+      "method": "aria2.pause",
+      "description": "暂停指定的下载任务",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "aria2.pause",
+        "id": "unique_request_id",
+        "params": [
+          "token:<secret>",
+          "task_gid"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "id": "unique_request_id",
+          "jsonrpc": "2.0",
+          "result": {
+            "type": "string",
+            "description": "被暂停任务的GID"
+          }
+        }
+      }
+    },
+    {
+      "name": "unpause",
+      "method": "aria2.unpause",
+      "description": "恢复指定的暂停下载任务",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "aria2.unpause",
+        "id": "unique_request_id",
+        "params": [
+          "token:<secret>",
+          "task_gid"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "id": "unique_request_id",
+          "jsonrpc": "2.0",
+          "result": {
+            "type": "string",
+            "description": "被恢复任务的GID"
+          }
+        }
+      }
+    },
+    {
+      "name": "changePosition",
+      "method": "aria2.changePosition",
+      "description": "改变任务在队列中的位置",
+      "request": {
+        "jsonrpc": "2.0",
+        "method": "aria2.changePosition",
+        "id": "unique_request_id",
+        "params": [
+          "token:<secret>",
+          "task_gid",
+          0,
+          "POS_SET"
+        ]
+      },
+      "response": {
+        "type": "object",
+        "properties": {
+          "id": "unique_request_id",
+          "jsonrpc": "2.0",
+          "result": {
+            "type": "integer",
+            "description": "任务的新位置"
+          }
+        }
+      }
+    }
+  ]
+}

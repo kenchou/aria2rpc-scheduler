@@ -1,0 +1,15 @@
+//! Aria2 RPC 客户端库。
+//!
+//! 当前阶段只包含 `aria2rpc-cli.py` 对应的 CLI、RPC 客户端、任务模型与
+//! torrent/排除表解析；调度 daemon 与 on-download-complete 后续移植。
+
+pub mod cli;
+pub mod config;
+pub mod exclude;
+pub mod format;
+pub mod rpc_client;
+pub mod task_manager;
+pub mod torrent;
+
+pub use config::Aria2Config;
+pub use task_manager::{DownloadTask, TaskManager};
