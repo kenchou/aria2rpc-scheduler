@@ -4,8 +4,9 @@ After=network.target aria2.service
 Wants=aria2.service
 
 [Service]
-User=ken
-ExecStart=/usr/local/bin/aria2rpc-scheduler
+User={USER}
+Environment="CHECK_INTERVAL=180"
+ExecStart=/usr/local/bin/aria2rpc-scheduler --interval ${CHECK_INTERVAL} -vv
 Restart=always
 RestartSec=30
 
