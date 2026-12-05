@@ -26,7 +26,8 @@ clap = { version = "4.0", features = ["derive"] }
 log = "0.4"
 env_logger = "0.10"
 serde_json = "1.0"
-reqwest = { version = "0.11", features = ["json"] }
+#reqwest = { version = "0.11", features = ["json"] }
+reqwest = { version = "0.12.28", features = ["json", "rustls-tls"], default-features = false }
 base64 = "0.22"
 fancy-regex = "0.14"
 serde_yaml = "0.9"

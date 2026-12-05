@@ -46,6 +46,29 @@ impl Aria2Config {
         }
     }
 
+    /// 是否连接到本机（对齐 aria2p 的 `_is_localhost`）。
+    ///
+    /// 接受 `localhost`、`0.0.0.0` 以及任意 loopback IP；带 scheme/端口/IPv6 均可。
+    pub fn is_local_host(&self) -> bool {
+        let raw = self.host.trim();
+        let without_scheme = raw
+            .strip_prefix("http://")
+            .or_else(|| raw.strip_prefix("https://"))
+            .unwrap_or(raw);
+        let authority = without_scheme.split('/').next().unwrap_or("");
+        let host = if let Some(rest) = authority.strip_prefix('[') {
+            rest.split(']').next().unwrap_or("")
+        } else {
+            authority.split(':').next().unwrap_or("")
+        };
+        if host.eq_ignore_ascii_case("localhost") || host == "0.0.0.0" {
+            return true;
+        }
+        host.parse::<std::net::IpAddr>()
+            .map(|address| address.is_loopback())
+            .unwrap_or(false)
+    }
+
     /// 加载配置并应用命令行覆盖值。
     pub fn load(
         config_file: Option<&str>,
@@ -215,6 +238,31 @@ fn dedup_keep_order(paths: Vec<PathBuf>) -> Vec<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_host_detection_matches_aria2p() {
+        let mut config = Aria2Config::default();
+        assert!(config.is_local_host());
+        for host in [
+            "http://localhost",
+            "https://localhost/",
+            "http://127.0.0.1",
+            "http://127.1.2.3:6800",
+            "http://0.0.0.0",
+            "http://[::1]",
+        ] {
+            config.host = host.to_string();
+            assert!(config.is_local_host(), "{host} should be local");
+        }
+        for host in [
+            "http://192.168.1.2",
+            "http://example.com",
+            "http://10.0.0.1",
+        ] {
+            config.host = host.to_string();
+            assert!(!config.is_local_host(), "{host} should be remote");
+        }
+    }
 
     #[test]
     fn defaults_match_python() {

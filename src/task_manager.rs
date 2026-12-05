@@ -224,6 +224,13 @@ impl DownloadTask {
         }
     }
 
+    /// 是否为纯 metadata 任务（所有文件路径都以 `[METADATA]` 开头）。
+    ///
+    /// 对齐 aria2p `Download.is_metadata`；空文件列表按 Python `all([])` 视为 true。
+    pub fn is_metadata(&self) -> bool {
+        self.files.iter().all(DownloadFile::is_metadata)
+    }
+
     /// 对齐 `aria2p.Download.name` 的取值顺序。
     pub fn name(&self) -> String {
         if let Some(name) = self
