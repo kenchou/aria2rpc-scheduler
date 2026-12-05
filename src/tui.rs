@@ -2,6 +2,9 @@
 //!
 //! 使用 ratatui + crossterm，数据全部来自 aria2 JSON-RPC。
 //! 交互键位对齐 aria2p top 的常用部分；未实现的菜单项会在帮助中标注。
+//!
+//! RPC 请求在后台任务中执行，主循环只处理键盘和绘制。因此即使 aria2
+//! 暂时不响应，`q` / 帮助 / 移动等按键仍然立即生效。
 
 use crate::config::Aria2Config;
 use crate::format::human_readable_bytes;
@@ -18,10 +21,16 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, TableState};
 use ratatui::{Frame, Terminal};
 use std::io::{self, IsTerminal};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
+use tokio::sync::mpsc;
 
 const REFRESH_INTERVAL: Duration = Duration::from_secs(1);
-const TICK: Duration = Duration::from_millis(80);
+const REFRESH_TIMEOUT: Duration = Duration::from_secs(5);
+const ACTION_TIMEOUT: Duration = Duration::from_secs(10);
+const EVENT_POLL: Duration = Duration::from_millis(50);
 
 /// 运行 top 界面，直到用户按 `q`/`Esc` 退出。
 pub async fn run(config: &Aria2Config) -> Result<(), String> {
@@ -38,37 +47,165 @@ pub async fn run(config: &Aria2Config) -> Result<(), String> {
     let mut terminal =
         Terminal::new(backend).map_err(|error| format!("create terminal: {error}"))?;
 
-    let manager = TaskManager::new(Aria2RpcClient::new(config.url(), config.token.clone()));
+    let manager = Arc::new(TaskManager::new(Aria2RpcClient::new(
+        config.url(),
+        config.token.clone(),
+    )));
     let mut app = App::default();
 
-    while !app.should_quit {
-        while event::poll(Duration::ZERO).map_err(|error| format!("poll event: {error}"))? {
-            if let Event::Key(key) =
-                event::read().map_err(|error| format!("read event: {error}"))?
-            {
-                if key.kind == KeyEventKind::Press {
-                    if let Some(action) = app.handle_key(key) {
-                        app.execute(action, &manager).await;
-                    }
-                }
-            }
+    // 键盘读取放到独立线程，主循环永远不会被 RPC 请求卡住。
+    let (key_tx, mut key_rx) = mpsc::unbounded_channel::<KeyEvent>();
+    let _key_reader = KeyReader::spawn(key_tx);
+
+    let (refresh_tx, mut refresh_rx) =
+        mpsc::unbounded_channel::<Result<Vec<DownloadTask>, String>>();
+    let (action_tx, mut action_rx) = mpsc::unbounded_channel::<Result<String, String>>();
+
+    loop {
+        if app.should_quit {
+            break;
         }
 
-        let due = app
-            .last_fetch
-            .is_none_or(|last| last.elapsed() >= REFRESH_INTERVAL);
-        if due {
-            app.refresh(&manager).await;
+        if !app.refreshing
+            && app.busy.is_none()
+            && app.next_refresh.is_none_or(|at| Instant::now() >= at)
+        {
+            app.refreshing = true;
+            app.next_refresh = Some(Instant::now() + REFRESH_INTERVAL);
+
+            let manager = Arc::clone(&manager);
+            let tx = refresh_tx.clone();
+            tokio::spawn(async move {
+                let _ = tx.send(fetch_downloads(&manager, REFRESH_TIMEOUT).await);
+            });
         }
 
         terminal
             .draw(|frame| app.render(frame))
             .map_err(|error| format!("draw: {error}"))?;
 
-        tokio::time::sleep(TICK).await;
+        let sleep_for = if app.refreshing || app.busy.is_some() {
+            REFRESH_INTERVAL
+        } else {
+            app.next_refresh
+                .map(|at| at.saturating_duration_since(Instant::now()))
+                .unwrap_or(Duration::ZERO)
+        };
+
+        tokio::select! {
+            biased;
+
+            maybe_key = key_rx.recv() => {
+                match maybe_key {
+                    Some(key) => {
+                        if let Some(action) = app.handle_key(key) {
+                            if app.busy.is_none() {
+                                let label = action.label();
+                                app.busy = Some(label.to_string());
+                                app.status = Some(format!("{label}..."));
+
+                                let manager = Arc::clone(&manager);
+                                let tx = action_tx.clone();
+                                tokio::spawn(async move {
+                                    let result = match tokio::time::timeout(
+                                        ACTION_TIMEOUT,
+                                        execute_action(&manager, action),
+                                    )
+                                    .await
+                                    {
+                                        Ok(Ok(message)) => Ok(message),
+                                        Ok(Err(error)) => Err(format!("error: {error}")),
+                                        Err(_) => Err(format!(
+                                            "RPC timed out after {}s",
+                                            ACTION_TIMEOUT.as_secs()
+                                        )),
+                                    };
+                                    let _ = tx.send(result);
+                                });
+                            } else {
+                                app.status = Some("waiting for RPC operation...".to_string());
+                            }
+                        }
+                    }
+                    // 键盘线程退出（读取错误或终端关闭）时直接结束，避免无键可退。
+                    None => app.should_quit = true,
+                }
+            }
+
+            Some(result) = refresh_rx.recv() => {
+                app.refreshing = false;
+                match result {
+                    Ok(downloads) => {
+                        app.downloads = downloads;
+                        app.select(app.selected);
+                        app.status = None;
+                    }
+                    Err(error) => app.status = Some(error),
+                }
+                app.next_refresh = Some(Instant::now() + REFRESH_INTERVAL);
+            }
+
+            Some(result) = action_rx.recv() => {
+                app.busy = None;
+                match result {
+                    Ok(message) => {
+                        app.status = (!message.is_empty()).then_some(message);
+                    }
+                    Err(error) => app.status = Some(error),
+                }
+                app.next_refresh = None;
+            }
+
+            _ = tokio::time::sleep(sleep_for) => {}
+        }
     }
 
     Ok(())
+}
+
+/// 在独立线程中读键盘，避免 `event::poll` / `event::read` 与 RPC 互相阻塞。
+struct KeyReader {
+    stop: Arc<AtomicBool>,
+    handle: Option<JoinHandle<()>>,
+}
+
+impl KeyReader {
+    fn spawn(tx: mpsc::UnboundedSender<KeyEvent>) -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let thread_stop = Arc::clone(&stop);
+
+        let handle = std::thread::spawn(move || {
+            while !thread_stop.load(Ordering::Relaxed) {
+                match event::poll(EVENT_POLL) {
+                    Ok(true) => match event::read() {
+                        Ok(Event::Key(key)) if key.kind == KeyEventKind::Press => {
+                            if tx.send(key).is_err() {
+                                break;
+                            }
+                        }
+                        Ok(_) => {}
+                        Err(_) => break,
+                    },
+                    Ok(false) => {}
+                    Err(_) => break,
+                }
+            }
+        });
+
+        Self {
+            stop,
+            handle: Some(handle),
+        }
+    }
+}
+
+impl Drop for KeyReader {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.handle.take() {
+            let _ = handle.join();
+        }
+    }
 }
 
 struct TerminalGuard;
@@ -88,7 +225,9 @@ struct App {
     show_help: bool,
     confirm_remove: bool,
     status: Option<String>,
-    last_fetch: Option<Instant>,
+    refreshing: bool,
+    busy: Option<String>,
+    next_refresh: Option<Instant>,
     table_state: TableState,
 }
 
@@ -97,10 +236,25 @@ enum Action {
     Resume(String),
     MoveUp(String),
     MoveDown(String),
-    Remove(String),
+    Remove(DownloadTask),
     Purge,
     PauseAll,
     ResumeAll,
+}
+
+impl Action {
+    fn label(&self) -> &'static str {
+        match self {
+            Action::Pause(_) => "pause",
+            Action::Resume(_) => "resume",
+            Action::MoveUp(_) => "move up",
+            Action::MoveDown(_) => "move down",
+            Action::Remove(_) => "remove",
+            Action::Purge => "purge",
+            Action::PauseAll => "pause all",
+            Action::ResumeAll => "resume all",
+        }
+    }
 }
 
 impl App {
@@ -114,8 +268,7 @@ impl App {
             return match key.code {
                 KeyCode::Char('y') | KeyCode::Char('Y') | KeyCode::Enter => {
                     self.confirm_remove = false;
-                    self.selected_task()
-                        .map(|task| Action::Remove(task.gid.clone()))
+                    self.selected_task().cloned().map(Action::Remove)
                 }
                 KeyCode::Char('n') | KeyCode::Char('N') | KeyCode::Esc => {
                     self.confirm_remove = false;
@@ -209,71 +362,6 @@ impl App {
         }
     }
 
-    async fn refresh(&mut self, manager: &TaskManager) {
-        match manager.get_downloads().await {
-            Ok(downloads) => {
-                self.downloads = downloads;
-                self.select(self.selected);
-                self.status = None;
-            }
-            Err(error) => self.status = Some(format!("refresh error: {error}")),
-        }
-        self.last_fetch = Some(Instant::now());
-    }
-
-    async fn execute(&mut self, action: Action, manager: &TaskManager) {
-        let result: Result<Option<String>, TaskError> = match action {
-            Action::Pause(gid) => manager.pause(&gid).await.map(|_| Some("paused".into())),
-            Action::Resume(gid) => manager.unpause(&gid).await.map(|_| Some("resumed".into())),
-            Action::MoveUp(gid) => manager
-                .client()
-                .change_position(&gid, -1, "POS_CUR")
-                .await
-                .map(|position| Some(format!("position -> {position}")))
-                .map_err(TaskError::from),
-            Action::MoveDown(gid) => manager
-                .client()
-                .change_position(&gid, 1, "POS_CUR")
-                .await
-                .map(|position| Some(format!("position -> {position}")))
-                .map_err(TaskError::from),
-            Action::Remove(gid) => {
-                let task = self.downloads.iter().find(|task| task.gid == gid).cloned();
-                match task {
-                    Some(task) => manager
-                        .remove_task(&task)
-                        .await
-                        .map(|_| Some("removed".into())),
-                    None => Ok(None),
-                }
-            }
-            Action::Purge => manager
-                .client()
-                .purge_download_result()
-                .await
-                .map(|ok| Some(format!("purge: {ok}")))
-                .map_err(TaskError::from),
-            Action::PauseAll => manager
-                .client()
-                .pause_all()
-                .await
-                .map(|ok| Some(format!("pause all: {ok}")))
-                .map_err(TaskError::from),
-            Action::ResumeAll => manager
-                .client()
-                .unpause_all()
-                .await
-                .map(|ok| Some(format!("resume all: {ok}")))
-                .map_err(TaskError::from),
-        };
-
-        self.status = Some(match result {
-            Ok(message) => message.unwrap_or_default(),
-            Err(error) => format!("error: {error}"),
-        });
-        self.last_fetch = None;
-    }
-
     fn render(&self, frame: &mut Frame) {
         let area = frame.area();
         let chunks = Layout::default()
@@ -285,15 +373,23 @@ impl App {
             ])
             .split(area);
 
+        let activity = if self.busy.is_some() {
+            "rpc busy"
+        } else if self.refreshing {
+            "refreshing"
+        } else {
+            ""
+        };
         let title = format!(
-            " aria2 top  {} tasks  {} ",
+            " aria2 top  {} tasks  {} {} ",
             self.downloads.len(),
-            self.status.as_deref().unwrap_or("")
+            self.status.as_deref().unwrap_or(""),
+            activity
         );
         let header = Paragraph::new(title).block(
             Block::default()
                 .borders(Borders::ALL)
-                .title(" Aria2 Overseer "),
+                .title(" Aria2 Scheduler "),
         );
         frame.render_widget(header, chunks[0]);
 
@@ -377,6 +473,61 @@ impl App {
     }
 }
 
+async fn fetch_downloads(
+    manager: &TaskManager,
+    timeout: Duration,
+) -> Result<Vec<DownloadTask>, String> {
+    match tokio::time::timeout(timeout, manager.get_downloads()).await {
+        Ok(Ok(downloads)) => Ok(downloads),
+        Ok(Err(error)) => Err(format!("refresh error: {error}")),
+        Err(_) => Err(format!(
+            "refresh timed out after {}s (aria2 RPC not responding)",
+            timeout.as_secs()
+        )),
+    }
+}
+
+async fn execute_action(manager: &TaskManager, action: Action) -> Result<String, TaskError> {
+    match action {
+        Action::Pause(gid) => manager.pause(&gid).await.map(|_| "paused".to_string()),
+        Action::Resume(gid) => manager.unpause(&gid).await.map(|_| "resumed".to_string()),
+        Action::MoveUp(gid) => manager
+            .client()
+            .change_position(&gid, -1, "POS_CUR")
+            .await
+            .map(|position| format!("position -> {position}"))
+            .map_err(TaskError::from),
+        Action::MoveDown(gid) => manager
+            .client()
+            .change_position(&gid, 1, "POS_CUR")
+            .await
+            .map(|position| format!("position -> {position}"))
+            .map_err(TaskError::from),
+        Action::Remove(task) => manager
+            .remove_task(&task)
+            .await
+            .map(|_| "removed".to_string()),
+        Action::Purge => manager
+            .client()
+            .purge_download_result()
+            .await
+            .map(|ok| format!("purge: {ok}"))
+            .map_err(TaskError::from),
+        Action::PauseAll => manager
+            .client()
+            .pause_all()
+            .await
+            .map(|ok| format!("pause all: {ok}"))
+            .map_err(TaskError::from),
+        Action::ResumeAll => manager
+            .client()
+            .unpause_all()
+            .await
+            .map(|ok| format!("resume all: {ok}"))
+            .map_err(TaskError::from),
+    }
+}
+
 fn total_size_string(task: &DownloadTask) -> String {
     match task.total_length {
         Some(length) if length > 0 => human_readable_bytes(length, " ", ""),
@@ -412,6 +563,7 @@ Del / F9     remove (asks y/N)
 c            purge completed results
 P            pause all / resume all
 
+RPC runs in the background: these keys work even when aria2 is not responding.
 Not ported yet: add downloads, sort menu, setup, retry, filters.";
     frame.render_widget(Clear, popup);
     frame.render_widget(
@@ -505,5 +657,58 @@ mod tests {
         let rendered: String = buffer.content().iter().map(|cell| cell.symbol()).collect();
         assert!(rendered.contains("gid-1"));
         assert!(rendered.contains("50.00%"));
+    }
+
+    #[test]
+    fn quit_key_works_while_refresh_is_pending() {
+        use crossterm::event::KeyModifiers;
+
+        let mut app = App {
+            refreshing: true,
+            ..Default::default()
+        };
+        app.handle_key(KeyEvent::new(KeyCode::Char('q'), KeyModifiers::NONE));
+        assert!(app.should_quit);
+    }
+
+    #[test]
+    fn header_shows_background_refresh_state() {
+        use ratatui::backend::TestBackend;
+
+        let app = App {
+            refreshing: true,
+            ..Default::default()
+        };
+        let mut terminal = Terminal::new(TestBackend::new(120, 30)).unwrap();
+        terminal.draw(|frame| app.render(frame)).unwrap();
+        let rendered: String = terminal
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect();
+        assert!(rendered.contains("refreshing"));
+    }
+
+    #[tokio::test]
+    async fn refresh_times_out_when_server_does_not_respond() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        std::thread::spawn(move || {
+            if let Ok((_stream, _)) = listener.accept() {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+        });
+
+        let manager = TaskManager::new(Aria2RpcClient::new(
+            format!("http://{addr}/jsonrpc"),
+            String::new(),
+        ));
+        let started = Instant::now();
+        let result = fetch_downloads(&manager, Duration::from_millis(100)).await;
+
+        assert!(result.is_err());
+        assert!(started.elapsed() < Duration::from_secs(1));
     }
 }
