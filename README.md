@@ -1,7 +1,7 @@
 # Aria2 RPC Scheduler
 
 Aria2 RPC 下载客户端与任务调度器（Rust 移植版），行为基准是
-`~/workspaces/MyWorkspace/aria2rpc-oversee` 中的 Python 实现。
+[aria2rpc-oversee](https://github.com/kenchou/aria2rpc-oversee) 中的 Python 实现。
 
 项目产出三个独立二进制：
 
@@ -178,7 +178,7 @@ Wants=aria2.service
 
 [Service]
 User=ken
-ExecStart=/usr/local/bin/aria2rpc-scheduler
+ExecStart=/usr/local/bin/aria2rpc-scheduler --interval 180 -v
 Restart=always
 RestartSec=30
 
