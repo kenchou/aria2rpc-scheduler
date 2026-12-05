@@ -1,5 +1,5 @@
 [package]
-name = "aria2-overseer"
+name = "aria2rpc-scheduler"
 version = "0.1.0"
 edition = "2021"
 autobins = false
@@ -8,8 +8,8 @@ default-run = "aria2rpc-cli"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [[bin]]
-name = "aria2-overseer"
-path = "src/bin/aria2-overseer.rs"
+name = "aria2rpc-scheduler"
+path = "src/bin/aria2rpc-scheduler.rs"
 
 [[bin]]
 name = "aria2rpc-cli"

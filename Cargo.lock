@@ -83,7 +83,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "aria2-overseer"
+name = "aria2rpc-scheduler"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",

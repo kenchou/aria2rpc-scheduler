@@ -56,7 +56,7 @@ pub async fn run(config: &Aria2Config) -> Result<(), String> {
 
         let due = app
             .last_fetch
-            .map_or(true, |last| last.elapsed() >= REFRESH_INTERVAL);
+            .is_none_or(|last| last.elapsed() >= REFRESH_INTERVAL);
         if due {
             app.refresh(&manager).await;
         }

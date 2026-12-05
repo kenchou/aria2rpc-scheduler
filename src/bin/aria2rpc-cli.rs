@@ -1,6 +1,6 @@
 //! `aria2rpc-cli` 入口：aria2 JSON-RPC 客户端。
 
-use aria2_overseer::cli::{run, Cli};
+use aria2rpc_scheduler::cli::{run, Cli};
 use clap::Parser;
 
 #[tokio::main]

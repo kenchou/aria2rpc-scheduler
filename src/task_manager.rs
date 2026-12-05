@@ -42,7 +42,7 @@ impl From<serde_json::Error> for TaskError {
 }
 
 /// aria2 任务状态。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum DownloadStatus {
     Active,
@@ -51,13 +51,8 @@ pub enum DownloadStatus {
     Error,
     Complete,
     Removed,
+    #[default]
     Unknown,
-}
-
-impl Default for DownloadStatus {
-    fn default() -> Self {
-        DownloadStatus::Unknown
-    }
 }
 
 impl<'de> Deserialize<'de> for DownloadStatus {
@@ -382,6 +377,11 @@ impl TaskManager {
 
     pub async fn unpause(&self, gid: &str) -> Result<String, TaskError> {
         Ok(self.client.unpause(gid).await?)
+    }
+
+    /// 对齐 `aria2p.Download.move_to_bottom`：`changePosition(gid, 0, "POS_END")`。
+    pub async fn move_to_bottom(&self, gid: &str) -> Result<i64, TaskError> {
+        Ok(self.client.change_position(gid, 0, "POS_END").await?)
     }
 
     /// 对齐 `aria2p.API.remove(download, clean=True)`：

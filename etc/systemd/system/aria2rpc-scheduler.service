@@ -1,0 +1,13 @@
+[Unit]
+Description=Aria2 RPC queue scheduler
+After=network.target aria2.service
+Wants=aria2.service
+
+[Service]
+User=ken
+ExecStart=/usr/local/bin/aria2rpc-scheduler
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=default.target

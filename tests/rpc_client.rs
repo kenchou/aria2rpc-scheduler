@@ -1,13 +1,13 @@
 mod support;
 
-use aria2_overseer::rpc_client::Aria2RpcClient;
+use aria2rpc_scheduler::rpc_client::Aria2RpcClient;
 use serde_json::json;
 use std::collections::HashMap;
 
 #[tokio::test]
 async fn tell_active_sends_token_first() {
     let server = support::MockServer::start(vec![json!([])]);
-    let client = Aria2RpcClient::new(&server.url(), "secret");
+    let client = Aria2RpcClient::new(server.url(), "secret");
 
     let tasks = client.tell_active().await.expect("tell_active");
     assert!(tasks.is_empty());
@@ -21,7 +21,7 @@ async fn tell_active_sends_token_first() {
 #[tokio::test]
 async fn add_uri_sends_options_without_token() {
     let server = support::MockServer::start(vec![json!("gid-1")]);
-    let client = Aria2RpcClient::new(&server.url(), "");
+    let client = Aria2RpcClient::new(server.url(), "");
     let options = HashMap::from([("dir".to_string(), "/tmp".to_string())]);
 
     let gid = client
@@ -40,7 +40,7 @@ async fn add_uri_sends_options_without_token() {
 #[tokio::test]
 async fn tell_waiting_includes_range_after_token() {
     let server = support::MockServer::start(vec![json!([])]);
-    let client = Aria2RpcClient::new(&server.url(), "t");
+    let client = Aria2RpcClient::new(server.url(), "t");
 
     client.tell_waiting(0, 1000).await.expect("tell_waiting");
 

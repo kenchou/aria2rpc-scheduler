@@ -161,6 +161,7 @@ pub fn run_cli(args: &[&str]) -> std::process::Output {
 }
 
 /// 生成一个 aria2 `tellStatus` 风格的 JSON 对象。
+#[allow(clippy::too_many_arguments)]
 pub fn sample_task(
     gid: &str,
     status: &str,

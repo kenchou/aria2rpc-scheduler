@@ -2,10 +2,10 @@
 //!
 //! 对应 Python 的 `on-download-complete.py`。
 
-use aria2_overseer::config::Aria2Config;
-use aria2_overseer::hook;
-use aria2_overseer::rpc_client::Aria2RpcClient;
-use aria2_overseer::task_manager::TaskManager;
+use aria2rpc_scheduler::config::Aria2Config;
+use aria2rpc_scheduler::hook;
+use aria2rpc_scheduler::rpc_client::Aria2RpcClient;
+use aria2rpc_scheduler::task_manager::TaskManager;
 use clap::Parser;
 use env_logger::Target;
 use std::fs::OpenOptions;

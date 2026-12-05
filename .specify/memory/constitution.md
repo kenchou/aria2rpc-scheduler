@@ -11,7 +11,7 @@ Sync Impact Report:
   - ⚠ .specify/commands/*.toml (require review for alignment)
 - Follow-up TODOs: None
 -->
-# aria2-overseer 章程
+# aria2rpc-scheduler 章程
 
 ## 核心原则
 
