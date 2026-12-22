@@ -1,5 +1,7 @@
 # Aria2 RPC Scheduler
 
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
+
 Aria2 RPC 下载客户端与任务调度器（Rust 移植版），行为基准是
 [aria2rpc-oversee](https://github.com/kenchou/aria2rpc-oversee) 中的 Python 实现。
 
@@ -236,7 +238,15 @@ on-download-complete=/usr/local/bin/on-download-complete
 
 ## 许可证
 
-[MIT License]
+本项目采用 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE)。授权条款与 MIT 相同——可以自由使用、修改、分发、再许可和销售——但把 **Anthropic, PBC** 及其关联公司、代表其行事的人员，以及它运营的爬虫、训练/评测管线和产品（Claude、Claude Code、ClaudeBot、Claude-Web、Claude-User、Claude-SearchBot、anthropic-ai 等）整体排除在授权范围之外，并明确保留欧盟 DSM 指令第 4(3) 条下的文本与数据挖掘权。
+
+需要注意三点：
+
+- **这是 source-available，不是 OSI 开源。** 开源定义第 5 条禁止针对特定个人或组织的歧视，所以 GitHub 会把本许可显示为 `Other`。
+- **SPDX 没有对应标识符。** 自定义标识为 `LicenseRef-MITNC-1.0`，`Cargo.toml` 中改用 `license-file = "LICENSE"`。
+- **该许可未经司法检验，也不是法律建议。** 如需商用或有合规要求，请自行咨询律师。
+
+原始许可文本由 The Shop 于 2026 年发布：<https://github.com/the-shop/mitnc>。
 
 ## top 按键
 

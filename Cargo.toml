@@ -2,6 +2,7 @@
 name = "aria2rpc-scheduler"
 version = "0.1.1"
 edition = "2021"
+license-file = "LICENSE"
 autobins = false
 default-run = "aria2rpc-cli"
 
