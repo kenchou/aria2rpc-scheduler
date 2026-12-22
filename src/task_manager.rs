@@ -375,6 +375,18 @@ impl TaskManager {
         Ok(self.client.pause(gid).await?)
     }
 
+    /// 对齐 `aria2p.Client.force_pause` / `aria2.forcePause`：
+    /// 与 `pause` 相同，但跳过 BT tracker 注销等耗时动作，用于普通暂停迟迟不生效时兜底。
+    pub async fn force_pause(&self, gid: &str) -> Result<String, TaskError> {
+        Ok(self.client.force_pause(gid).await?)
+    }
+
+    /// `aria2.stop`：停止任务（状态变 paused）。`pause` / `forcePause` 都不生效时
+    /// 作为替代手段，成功后用 `unpause` 重新启动。
+    pub async fn stop(&self, gid: &str) -> Result<String, TaskError> {
+        Ok(self.client.stop(gid).await?)
+    }
+
     pub async fn unpause(&self, gid: &str) -> Result<String, TaskError> {
         Ok(self.client.unpause(gid).await?)
     }

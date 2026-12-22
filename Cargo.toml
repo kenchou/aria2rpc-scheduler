@@ -1,6 +1,6 @@
 [package]
 name = "aria2rpc-scheduler"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 autobins = false
 default-run = "aria2rpc-cli"

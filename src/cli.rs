@@ -16,7 +16,12 @@ use std::path::{Path, PathBuf};
 
 /// Aria2 RPC Client
 #[derive(Parser)]
-#[command(name = "aria2rpc-cli", about = "Aria2 RPC Client")]
+#[command(
+    name = "aria2rpc-cli",
+    about = "Aria2 RPC Client",
+    // `build.rs` 生成的 `Cargo.toml 版本号+短提交哈希`，例如 0.1.0+e9cda70
+    version = env!("ARIA2RPC_CLI_VERSION")
+)]
 pub struct Cli {
     /// config of Aria2 JSON-RPC server
     #[arg(long = "config-file", value_name = "PATH")]
@@ -235,7 +240,19 @@ async fn handle_add(config: &Aria2Config, args: AddArgs) -> Result<(), String> {
         Some(file) => Some(PathBuf::from(file)),
         None => guess_exclude_path(None, args.download_dir.as_deref()),
     };
+    match &exclude_path {
+        Some(path) => log::info!("exclude_file: {}", path.display()),
+        None => log::info!(
+            "exclude_file: {} not found in paths: {:?}",
+            crate::exclude::DEFAULT_EXCLUDE_FILE,
+            crate::exclude::exclude_bases(args.download_dir.as_deref())
+                .iter()
+                .map(|path| path.display().to_string())
+                .collect::<Vec<_>>()
+        ),
+    }
     let exclude_patterns = build_exclude_list(exclude_path.as_deref())?;
+    log::info!("exclude patterns: {}", exclude_patterns.len());
 
     let mut base_options: HashMap<String, String> = HashMap::new();
     base_options.insert("continue".to_string(), "true".to_string());
@@ -369,10 +386,9 @@ fn filter_torrent_files(
             continue;
         }
 
-        let lowered = file.path.to_lowercase();
         let matched = exclude_patterns
             .iter()
-            .find(|pattern| pattern.matches(&lowered));
+            .find(|pattern| pattern.matches(&file.path));
 
         if matched.is_none() {
             println!(
@@ -385,6 +401,13 @@ fn filter_torrent_files(
             selected.push(file.index.to_string());
             selected_size += file.length;
         } else {
+            log::debug!(
+                "excluded \"{}\" by pattern {:?}",
+                file.path,
+                matched
+                    .map(|pattern| pattern.pattern.as_str())
+                    .unwrap_or("")
+            );
             println!(
                 "{} \"{}\" (file_length={})",
                 style("-", Color::Red),

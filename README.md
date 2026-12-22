@@ -18,6 +18,19 @@ Aria2 RPC 下载客户端与任务调度器（Rust 移植版），行为基准�
   冲突时 `rsync` 合并、控制文件清理，日志同时写 stderr 与 `/tmp/aria2-event.log`。
 - **已完成**：`aria2rpc-scheduler` 调度守护进程——按间隔检查 active/waiting，把本周期没有新增完成字节的
   active 任务暂停、移到底部再恢复，最多交换 `min(active, waiting)` 个；支持 SIGTERM/SIGHUP/SIGINT 优雅退出。
+- **与 Python 原版的唯一差异**：状态切换改成有界重试。`aria2.pause` 对 BT 任务是优雅暂停
+  （先断开 peer、向 tracker 注销），这条路径卡住时任务会一直停在 `active`，原版 `while` 无限
+  轮询会永远等下去（2026-12-10 因此卡死 12 天，新任务再也 swap 不进来）。现在的降级顺序：
+  1. `pause`，轮询 3 次（退避 1s/2s/3s）；
+  2. 仍不生效 → `forcePause`（对应 `aria2p.Client.force_pause`，跳过 tracker 注销），再轮询 3 次；
+  3. 仍不生效 → 改用 `stop`（`aria2.stop`），生效后 `changePosition(POS_END)` 移到队列末尾，
+     再 `unpause`（start）重新排队；
+  4. `stop` 也不生效 → 记 ERROR 日志，放弃这个任务、继续处理下一个，保证单个卡住的任务不会
+     拖死整个周期。
+
+  每一步降级都写日志：`pause 连续 N 次未进入 paused，改用 forcePause`、
+  `forcePause 连续 N 次未进入 paused，改用 stop`、`stop 生效，改用 stop → 队列末尾 → start`、
+  `pause / forcePause / stop 全部失败`。
 
 ## 构建
 
@@ -91,6 +104,10 @@ cargo run --release --bin aria2rpc-cli -- list
 ## 用法
 
 ```bash
+# 版本号（Cargo.toml 的 version + 构建时 HEAD 的短提交哈希）
+aria2rpc-cli --version
+# aria2rpc-cli 0.1.0+e9cda70
+
 # 添加 URI / magnet / torrent
 aria2rpc-cli add https://example.com/file.zip
 aria2rpc-cli add -d /downloads --pause magnet:?xt=urn:btih:...
@@ -122,6 +139,12 @@ aria2rpc-cli top
 
 `add` 选项：`--allow-overwrite`、`-d/--download-dir`、`-x/--exclude-file`、
 `--pause`、`--dry-run`。magnet 与 torrent 的任务目录会自动放到 `<dir>/.tmp`。
+加 `-v` 会在 stderr 打印实际加载的 `aria2rpc.json` 与 `.cleanup-patterns.yml` 路径。
+
+排除规则来自 `.cleanup-patterns.yml` 的 `remove` 块：`/` 开头按正则（忽略大小写），
+其余按通配符；`#` 注释与空行跳过。每条规则同时匹配 torrent 内的相对路径
+（`dir/file.png`）和文件名（`file.png`），所以 `test_001.png` 这类只写文件名的
+规则也能命中子目录里的文件，与 `file-clean` 的语义一致。
 
 ## 测试
 
@@ -147,6 +170,7 @@ cargo test
 - `src/bin/aria2rpc-cli.rs`：CLI 入口
 - `src/bin/aria2rpc-scheduler.rs`：调度守护进程入口
 - `src/bin/on-download-complete.rs`：下载完成钩子入口
+- `build.rs`：生成 `--version` 用的「版本号+短提交哈希」字符串
 
 ## 调度守护进程
 
@@ -158,6 +182,7 @@ target/release/aria2rpc-scheduler \
 ```
 
 `-t` 是检查间隔（秒，默认 300）；`-v` 为 info，`-vv` 为 debug。
+`--version` 只输出 Cargo.toml 里的版本号（`aria2rpc-scheduler 0.1.0`），不含 git 哈希。
 
 每个周期：
 

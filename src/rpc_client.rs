@@ -222,6 +222,12 @@ impl Aria2RpcClient {
         self.call_string("aria2.forcePause", vec![json!(gid)]).await
     }
 
+    /// `aria2.stop`：停止任务（状态变 paused）。`pause` / `forcePause` 都不生效时
+    /// 作为替代手段，成功后用 `unpause` 重新启动。
+    pub async fn stop(&self, gid: &str) -> Result<String, RpcError> {
+        self.call_string("aria2.stop", vec![json!(gid)]).await
+    }
+
     pub async fn unpause(&self, gid: &str) -> Result<String, RpcError> {
         self.call_string("aria2.unpause", vec![json!(gid)]).await
     }

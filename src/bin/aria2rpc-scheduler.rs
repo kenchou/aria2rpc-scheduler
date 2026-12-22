@@ -16,7 +16,9 @@ use tokio::sync::watch;
 #[derive(Parser)]
 #[command(
     name = "aria2rpc-scheduler",
-    about = "Aria2 RPC download queue scheduler (Rust port of aria2rpc-overseer.py)"
+    about = "Aria2 RPC download queue scheduler",
+    // 只取 Cargo.toml 的 version，不带 cli 那套 git 短哈希
+    version
 )]
 struct Cli {
     /// aria2 JSON-RPC 配置文件。

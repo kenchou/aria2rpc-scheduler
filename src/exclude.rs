@@ -3,6 +3,12 @@
 //! 对齐 Python 端 `build_exclude_list` / `match_remove_pattern`：
 //! - 以 `/` 开头的行是正则（忽略大小写）；
 //! - 其余行是 fnmatch 通配符（对转小写的路径做大小写敏感匹配）。
+//!
+//! 相对 Python 版多一步：同一条规则会分别匹配 torrent 内的相对路径
+//! （`dir/file.png`）和文件名（`file.png`）。这份配置与 `file-clean`
+//! 共用，而 `file-clean` 是对文件名做匹配的，所以 `test_001.png`、
+//! `/^test_001\.(txt|png)$` 这类“只写文件名”的规则在只匹配完整路径时
+//! 永远命中不了子目录里的文件。
 
 use fancy_regex::Regex;
 use std::path::{Path, PathBuf};
@@ -46,11 +52,27 @@ impl ExcludePattern {
         })
     }
 
-    /// 判断路径是否命中该规则。调用方负责先转小写（glob 规则内部会再转一次）。
-    pub fn matches(&self, filename: &str) -> bool {
+    /// 判断路径是否命中该规则。
+    ///
+    /// 规则同时尝试完整相对路径和文件名（最后一段），任一命中即视为排除：
+    /// 配置里既有 `sub/*` 这样的整路径规则，也有 `test_001.png` 这样的纯文件名规则。
+    pub fn matches(&self, path: &str) -> bool {
+        let basename = path.rsplit('/').next().unwrap_or(path);
+
         match &self.matcher {
-            Matcher::Regex(regex) => regex.is_match(filename).unwrap_or(false),
-            Matcher::Glob(regex) => regex.is_match(&filename.to_lowercase()).unwrap_or(false),
+            Matcher::Regex(regex) => {
+                regex.is_match(path).unwrap_or(false)
+                    || (basename != path && regex.is_match(basename).unwrap_or(false))
+            }
+            Matcher::Glob(regex) => {
+                let lowered_path = path.to_lowercase();
+                if regex.is_match(&lowered_path).unwrap_or(false) {
+                    return true;
+                }
+                let lowered_basename = basename.to_lowercase();
+                lowered_basename != lowered_path
+                    && regex.is_match(&lowered_basename).unwrap_or(false)
+            }
         }
     }
 }
@@ -78,8 +100,10 @@ pub fn build_exclude_list(path: Option<&Path>) -> Result<Vec<ExcludePattern>, St
     .ok_or_else(|| format!("exclude file {} has no `remove` block", path.display()))?;
 
     let mut patterns = Vec::new();
-    for line in remove.lines() {
-        if line.is_empty() {
+    for raw_line in remove.lines() {
+        // 与 file-clean 一致：去掉首尾空白；`#` 开头是注释。
+        let line = raw_line.trim();
+        if line.is_empty() || line.starts_with('#') {
             continue;
         }
         patterns.push(ExcludePattern::parse(line)?);
@@ -91,6 +115,11 @@ pub fn build_exclude_list(path: Option<&Path>) -> Result<Vec<ExcludePattern>, St
 /// `[download_dir, download_dir 的绝对父链..., home, home/.aria2, exe_dir, exe_dir/.aria2]`。
 pub fn guess_exclude_path(file: Option<&str>, download_dir: Option<&Path>) -> Option<PathBuf> {
     let file = file.unwrap_or(DEFAULT_EXCLUDE_FILE);
+    crate::config::guess_path(Some(file), &exclude_bases(download_dir))
+}
+
+/// 排除表的搜索目录列表（按查找顺序），供 `-v` 调试输出。
+pub fn exclude_bases(download_dir: Option<&Path>) -> Vec<PathBuf> {
     let mut bases = Vec::new();
 
     if let Some(dir) = download_dir {
@@ -120,7 +149,7 @@ pub fn guess_exclude_path(file: Option<&str>, download_dir: Option<&Path>) -> Op
         bases.push(exe_dir.join(".aria2"));
     }
 
-    crate::config::guess_path(Some(file), &bases)
+    bases
 }
 
 /// fnmatch 通配符转正则（输入已转小写）。
@@ -190,6 +219,55 @@ mod tests {
         let pattern = ExcludePattern::parse("*.appimage").unwrap();
         assert!(pattern.matches("dir/foo.AppImage"));
         assert!(!pattern.matches("dir/foo.iso"));
+    }
+
+    #[test]
+    fn basename_only_patterns_match_files_in_subdirs() {
+        let glob = ExcludePattern::parse("test_001.png").unwrap();
+        assert!(glob.matches("case_001/test_001.png"));
+        assert!(!glob.matches("case_001/test_001.txt"));
+
+        let regex = ExcludePattern::parse(r"/^test_001\.(txt|png)$").unwrap();
+        assert!(regex.matches("case_001/test_001.txt"));
+        assert!(regex.matches("case_001/test_001.png"));
+        assert!(!regex.matches("case_001/test_001.url"));
+    }
+
+    #[test]
+    fn full_path_patterns_still_match() {
+        let pattern = ExcludePattern::parse("sub/*").unwrap();
+        assert!(pattern.matches("sub/b.txt"));
+        assert!(!pattern.matches("other/b.txt"));
+
+        let regex = ExcludePattern::parse(r"/^test_002").unwrap();
+        assert!(regex.matches("test_002/a.txt"));
+        assert!(!regex.matches("a.txt"));
+    }
+
+    #[test]
+    fn comments_and_blank_lines_are_skipped() {
+        let dir = std::env::temp_dir().join(format!(
+            "aria2-exclude-comment-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join(".cleanup-patterns.yml");
+        std::fs::write(
+            &path,
+            "remove: |\n  # --- 注释 ---\n\n  *.tmp   \n    # 缩进更深的注释\n",
+        )
+        .unwrap();
+
+        let patterns = build_exclude_list(Some(&path)).unwrap();
+        assert_eq!(patterns.len(), 1);
+        assert_eq!(patterns[0].pattern, "*.tmp");
+        assert!(patterns[0].matches("a/a.tmp"));
+
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
